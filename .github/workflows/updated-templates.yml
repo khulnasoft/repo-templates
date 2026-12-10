@@ -1,0 +1,147 @@
+name: updated-templates
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "shared/**"
+      - "projections/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # GitHub org(s) whose repos receive template updates.
+  ORGS: khulnasoft
+  # PAT with contents:write + pull-requests:write on target repos.
+  # GITHUB_TOKEN cannot write to other repositories.
+  BOT_TOKEN: ${{ secrets.TEMPLATES_BOT_TOKEN }}
+
+jobs:
+  validate:
+    name: Validate templates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate definitions.json
+        run: |
+          python3 - <<'EOF'
+          import json, sys
+          defs = json.load(open("projections/definitions.json"))
+          assert isinstance(defs, dict) and defs, "definitions.json must be a non-empty object"
+          for key, cfg in defs.items():
+              assert isinstance(cfg, dict), f"{key}: definition must be an object"
+          print(f"OK: {len(defs)} definitions")
+          EOF
+
+      - name: Validate projection completeness
+        run: |
+          set -euo pipefail
+          for dir in projections/*/; do
+            name=$(basename "$dir")
+            [ "$name" = "other" ] && continue
+            for f in README.md SECURITY.md CODE_OF_CONDUCT.md; do
+              [ -f "$dir/$f" ] || { echo "MISSING: $dir$f"; exit 1; }
+            done
+            if [ "$name" != "khulnasoft.docs" ]; then
+              [ -f "$dir/LICENSE" ] || { echo "MISSING: $dir/LICENSE"; exit 1; }
+            fi
+          done
+          echo "All projections complete"
+
+  propagate:
+    name: Propagate templates to org repos
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: templates
+
+      - name: Configure git
+        run: |
+          git config --global user.name "khulnasoft-template-bot"
+          git config --global user.email "template-bot@khulnasoft.com"
+
+      - name: Discover repos containing managed templates
+        id: discover
+        env:
+          GH_TOKEN: ${{ env.BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          : > repos.txt
+          for org in $ORGS; do
+            gh search code "KHULNASOFT SECURITY.MD" --owner "$org" \
+              --filename SECURITY.md --json repository --limit 1000 \
+              | jq -r '.[] | .repository.nameWithOwner' >> repos.txt || true
+          done
+          sort -u repos.txt -o repos.txt
+          echo "Found $(wc -l < repos.txt) repos"
+          cat repos.txt
+
+      - name: Open update PRs
+        env:
+          GH_TOKEN: ${{ env.BOT_TOKEN }}
+        run: |
+          set -uo pipefail
+          TEMPLATES_DIR="$GITHUB_WORKSPACE/templates"
+          while read -r repo; do
+            [ -z "$repo" ] && continue
+            workdir=$(mktemp -d)
+            if ! gh repo clone "$repo" "$workdir" -- --depth 1 -q; then
+              echo "::warning::Could not clone $repo, skipping"
+              continue
+            fi
+            cd "$workdir"
+
+            changed=""
+            # SECURITY.md: only repos carrying the managed marker block,
+            # and only if they use one of our two known variants.
+            if [ -f SECURITY.md ] && grep -q "BEGIN KHULNASOFT SECURITY.MD" SECURITY.md; then
+              if grep -q "msrc.khulnasoft.com" SECURITY.md; then
+                src="$TEMPLATES_DIR/projections/khulnasoft.docs/SECURITY.md"
+              else
+                src="$TEMPLATES_DIR/shared/SECURITY.md"
+              fi
+              cp "$src" SECURITY.md && changed="$changed SECURITY.md"
+            fi
+
+            # CODE_OF_CONDUCT.md: update wherever the file already exists.
+            if [ -f CODE_OF_CONDUCT.md ]; then
+              cp "$TEMPLATES_DIR/shared/CODE_OF_CONDUCT.md" CODE_OF_CONDUCT.md
+              changed="$changed CODE_OF_CONDUCT.md"
+            fi
+
+            if [ -z "$(echo "$changed" | tr -d ' ')" ]; then
+              echo "$repo: no managed files present, skipping"
+              continue
+            fi
+            if git diff --quiet -- $changed 2>/dev/null; then
+              echo "$repo: templates already up to date"
+              continue
+            fi
+
+            branch="chore/update-templates-$(date +%Y-%m-%d)"
+            git checkout -B "$branch" -q
+            git add $changed
+            git commit -q -m "chore: update community templates
+
+            Propagated from khulnasoft/repo-templates (commit ${GITHUB_SHA:0:7}).
+            Updated:$changed"
+            if git push -q -u origin "$branch"; then
+              gh pr create --repo "$repo" --head "$branch" \
+                --title "chore: update community templates" \
+                --body "Automated update of managed template files propagated from [khulnasoft/repo-templates](https://github.com/khulnasoft/repo-templates).
+
+            Files updated:$changed
+
+            Review and merge if the changes look correct." \
+                || echo "::warning::PR creation failed for $repo"
+            else
+              echo "::warning::Push failed for $repo"
+            fi
+            cd "$GITHUB_WORKSPACE"
+            rm -rf "$workdir"
+          done < repos.txt

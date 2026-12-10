@@ -1,0 +1,21 @@
+{
+  "name": "__companyinternalpackagename__",
+  "private": true,
+  "author": "khulnasoft",
+  "version": "1.0.0",
+  "continuousDeployment": {
+    "buildId": "1",
+    "buildNumber": "1",
+    "commitId": "1"
+  },
+  "license": "mit",
+  "scripts": {
+    "build": "node .build/package.js",
+    "prepack": "npm run build"
+  },
+  "dependencies": {},
+  "files": [
+    "index.js",
+    "templates"
+  ]
+}
