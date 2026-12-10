@@ -1,0 +1,63 @@
+{
+  "mit": {
+    "spdx": "mit",
+    "name": "MIT",
+    "legalEntity": "KhulnaSoft",
+    "recommended": true
+  },
+  "contoso": {
+    "spdx": "mit",
+    "name": "Contoso MIT",
+    "legalEntity": "Contoso",
+    "environments": ["dev", "localhost"]
+  },
+  "official-sample-khulnasoft": {
+    "spdx": "mit",
+    "name": "Official Sample",
+    "legalEntity": "KhulnaSoft",
+    "forceForReleaseType": "sample code",
+    "webhook": "__sampleswebhookurl__",
+    "webhookEvents": ["push"],
+    "webhookFriendlyName": "docs.khulnasoft.com/samples",
+    "webhookSharedSecret": "__sampleskeyvaultpath__",
+    "environments": ["prod"],
+    "collaborators": {
+      "push": [
+        {
+          "username": "__samplescollaboratorusername__",
+          "acceptInvitationToken": "",
+          "contact": "__samplescontact__"
+        }
+      ]
+    }
+  },
+  "official-sample-dnf": {
+    "spdx": "mit",
+    "name": "Official Sample",
+    "legalEntity": ".NET Foundation",
+    "forceForReleaseType": "sample code",
+    "webhook": "__sampleswebhookurl__",
+    "webhookEvents": ["push"],
+    "webhookFriendlyName": "docs.khulnasoft.com/samples",
+    "webhookSharedSecret": "__sampleskeyvaultpath__",
+    "environments": ["prod"],
+    "collaborators": {
+      "push": [
+        {
+          "username": "__samplescollaboratorusername__",
+          "acceptInvitationToken": "",
+          "contact": "__samplescontact__"
+        }
+      ]
+    }
+  },
+  "khulnasoft.docs": {
+    "name": "MIT and Creative Commons Attribution 4.0",
+    "description": "Official khulnasoft.docs repo",
+    "legalEntity": "KhulnaSoft",
+    "spdx": "(mit and cc-by-4.0)"
+  },
+  "other": {
+    "name": "Other"
+  }
+}
